@@ -84,7 +84,7 @@ Jalankan bot hanya di satu tempat (laptop atau VPS). Dua instance dengan token s
 - `📚 Matkul & Auto` -> pilih matkul -> toggle auto matkul, `➕ Absen Matkul Ini`, `📝 Isi Kuesioner`, `⚙️ Atur Preset Matkul`.
 - `⚙️ Preset Global` -> preset cepat rentang 4-5, semua 5, semua 4, rentang 3-5, reset.
 - `📊 Status Lengkap` -> cek live semua matkul (manual, fetch sekarang).
-- `📜 Log` -> 15 aktivitas terakhir dalam WIB, tombol refresh.
+- `📜 Log` -> 20 aktivitas terakhir dalam WIB (format kategori: `JADWAL AKTIF`, `KUESIONER`, `ABSEN`, `AUTO`, `PRESET`, `TELEGRAM`), tombol refresh.
 - `❓ Bantuan`.
 
 ## Perintah Telegram (fallback)

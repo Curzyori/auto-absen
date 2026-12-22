@@ -19,6 +19,7 @@ let pauseUntil = 0;
 const gateCooldown = new Map();
 const notifiedAt = new Map();
 const doneToday = new Set();
+const windowLogged = new Set();
 let lockChain = Promise.resolve();
 
 function runExclusive(fn) {
@@ -96,6 +97,10 @@ async function fillQuestionnaire(course, token, cfg) {
   }
   return {
     ok: true,
+    count,
+    total,
+    preset: formatPreset(cfg.preset),
+    comment: cfg.comment || '',
     message: data?.message || `Kuesioner terkirim (${count}/${total} jawaban).`,
     presence: data?.presence,
   };
@@ -139,6 +144,7 @@ async function processCourse(course, { respectCooldown = false } = {}) {
   result.presence = presence;
   if (presence?.present_today) {
     doneToday.add(doneKey);
+    logActivity(`ABSEN SKIP | ${code} ${name} | sudah absen hari ini (present_today)`);
     result.already = true;
     result.outcome = 'already';
     return result;
@@ -154,7 +160,10 @@ async function processCourse(course, { respectCooldown = false } = {}) {
     try {
       const qr = await fillQuestionnaire(course, token, cfg);
       result.steps.push({ type: 'questionnaire', ...qr });
-      logActivity(`kuesioner ${qr.ok ? 'OK' : 'GAGAL'} ${code} ${name}: ${qr.message}`);
+      const detail = qr.ok
+        ? ` | ${qr.count}/${qr.total} jawaban | preset ${qr.preset}${qr.comment ? ` | komentar "${qr.comment}"` : ''}`
+        : '';
+      logActivity(`KUESIONER ${qr.ok ? 'OK' : 'GAGAL'} | ${code} ${name} | ${qr.message}${detail}`);
       if (qr.ok) {
         gateCooldown.delete(cooldownKey);
       } else {
@@ -170,7 +179,7 @@ async function processCourse(course, { respectCooldown = false } = {}) {
     } catch (error) {
       result.steps.push({ type: 'questionnaire', ok: false, message: error.message });
       gateCooldown.set(cooldownKey, Date.now() + 60_000);
-      logActivity(`kuesioner GAGAL ${code} ${name}: ${error.message}`);
+      logActivity(`KUESIONER GAGAL | ${code} ${name} | ${error.message}`);
       result.outcome = 'error';
       return result;
     }
@@ -187,11 +196,16 @@ async function processCourse(course, { respectCooldown = false } = {}) {
       } else {
         gateCooldown.set(cooldownKey, Date.now() + 60_000);
       }
-      logActivity(`presence ${pr.ok ? 'OK' : 'GAGAL'} ${code} ${name}: ${pr.message}`);
+      const prDetail = [
+        pr.status || '-',
+        pr.dosen ? `dosen ${pr.dosen}` : null,
+        pr.ruang ? `ruang ${pr.ruang}` : null,
+      ].filter(Boolean).join(' | ');
+      logActivity(`ABSEN ${pr.ok ? 'OK' : 'GAGAL'} | ${code} ${name} | ${prDetail} | ${pr.message}`);
     } catch (error) {
       result.steps.push({ type: 'presence', ok: false, message: error.message });
       gateCooldown.set(cooldownKey, Date.now() + 60_000);
-      logActivity(`presence GAGAL ${code} ${name}: ${error.message}`);
+      logActivity(`ABSEN GAGAL | ${code} ${name} | ${error.message}`);
       result.outcome = 'error';
     }
   }
@@ -265,6 +279,15 @@ async function runAutoCycleInner({ notify } = {}) {
     }
   }
   if (!targetCourses.length) return;
+
+  for (const course of targetCourses) {
+    const code = String(course.kode || '');
+    const key = `${todayKey(now)}|${code}`;
+    if (!windowLogged.has(key)) {
+      windowLogged.add(key);
+      logActivity(`JADWAL AKTIF | ${code} ${course.nama || code} | ${course.hari || '-'} ${course.jam || ''} | mulai cek tiap ${config.pollIntervalSec} detik`);
+    }
+  }
 
   const results = await mapLimit(targetCourses, 3, async (course) => {
     try {
@@ -347,6 +370,7 @@ export async function manualAbsen({ target } = {}) {
         return { course, code: course.kode, name: course.nama, error };
       }
     });
+    logActivity(`MANUAL ABSEN | target ${target || 'semua'} | ${selected.length} matkul dicek`);
     return results.map(formatManualResult).join('\n');
   });
 }
@@ -376,13 +400,14 @@ export async function manualKuesioner({ target } = {}) {
           };
         }
         const qr = await fillQuestionnaire(course, token, getEffectiveConfig(code));
-        logActivity(`manual kuesioner ${qr.ok ? 'OK' : 'GAGAL'} ${code} ${name}: ${qr.message}`);
+        logActivity(`MANUAL KUESIONER ${qr.ok ? 'OK' : 'GAGAL'} | ${code} ${name} | ${qr.message}`);
         return { course, code, name, qr };
       } catch (error) {
         return { course, code, name, error: error.message };
       }
     });
 
+    logActivity(`MANUAL KUESIONER | target ${target || 'semua'} | ${selected.length} matkul dicek`);
     return results.map((result) => {
       const label = `${result.name} (${result.code})`;
       if (result.error) return `❌ ${label}: ${result.error}`;

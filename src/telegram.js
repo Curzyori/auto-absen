@@ -110,7 +110,7 @@ export async function notifyOwner(text) {
   try {
     await sendMessage(OWNER_ID, text);
   } catch (error) {
-    logActivity(`notify GAGAL: ${error.message}`);
+    logActivity(`TELEGRAM | notify GAGAL | ${error.message}`);
   }
 }
 
@@ -315,7 +315,7 @@ function buildStatusView() {
 
 function buildLogView() {
   return {
-    text: `📜 Log Aktivitas Terakhir\n\n${recentLog(15)}`,
+    text: `📜 Log Aktivitas (20 terakhir, WIB)\n\n${recentLog(20)}`,
     keyboard: kb([
       [button('🔄 Refresh', 'menu:log'), button('🏠 Menu Utama', 'menu:main')],
     ]),
@@ -334,16 +334,16 @@ async function handleAuto(args) {
   if (value === 'off') {
     state.auto = false;
     saveState();
-    logActivity('auto absen dimatikan via Telegram');
+    logActivity('AUTO | global NONAKTIF via Telegram');
     return { text: '⛔ Auto absen global dimatikan.', keyboard: (await buildMainMenu()).keyboard };
   }
   if (value === 'on' || value === '') {
     const changed = !state.auto;
     state.auto = true;
     saveState();
-    logActivity('auto absen diaktifkan via Telegram');
+    logActivity('AUTO | global AKTIF via Telegram');
     if (changed) {
-      void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`cycle error: ${error.message}`));
+      void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`ERROR | cycle | ${error.message}`));
     }
     return { text: '✅ Auto absen global AKTIF.', keyboard: (await buildMainMenu()).keyboard };
   }
@@ -479,14 +479,14 @@ async function handleMessage(message) {
       case 'on':
         state.auto = true;
         saveState();
-        logActivity('auto absen diaktifkan via Telegram');
-        void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`cycle error: ${error.message}`));
+        logActivity('AUTO | global AKTIF via Telegram');
+        void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`ERROR | cycle | ${error.message}`));
         reply = await buildMainMenu();
         break;
       case 'off':
         state.auto = false;
         saveState();
-        logActivity('auto absen dimatikan via Telegram');
+        logActivity('AUTO | global NONAKTIF via Telegram');
         reply = await buildMainMenu();
         break;
       case 'auto':
@@ -526,12 +526,12 @@ async function handleMessage(message) {
         reply = `Perintah /${command} tidak dikenal. Ketik /help atau /menu.`;
     }
   } catch (error) {
-    logActivity(`command /${command} error: ${error.stack || error.message}`);
+    logActivity(`ERROR | command /${command} | ${error.stack || error.message}`);
     reply = `❌ Error: ${error.message}`;
   }
   const text = typeof reply === 'string' ? reply : reply.text;
   const keyboard = typeof reply === 'string' ? undefined : reply.keyboard;
-  await sendMessage(chatId, text, keyboard).catch((error) => logActivity(`sendMessage error: ${error.message}`));
+  await sendMessage(chatId, text, keyboard).catch((error) => logActivity(`TELEGRAM | sendMessage GAGAL | ${error.message}`));
 }
 
 async function handleCallback(query) {
@@ -547,11 +547,11 @@ async function handleCallback(query) {
     if (data === 'auto:toggle') {
       state.auto = !state.auto;
       saveState();
-      logActivity(`auto absen ${state.auto ? 'diaktifkan' : 'dimatikan'} via tombol Telegram`);
+      logActivity(`AUTO | global ${state.auto ? 'AKTIF' : 'NONAKTIF'} via tombol Telegram`);
       await answerCallback(query.id, state.auto ? '✅ Auto absen AKTIF' : '⛔ Auto absen NONAKTIF');
       await editMessage(chatId, messageId, await buildMainMenu());
       if (state.auto) {
-        void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`cycle error: ${error.message}`));
+        void runAutoCycle({ notify: notifyOwner }).catch((error) => logActivity(`ERROR | cycle | ${error.message}`));
       }
       return;
     }
@@ -594,7 +594,7 @@ async function handleCallback(query) {
       const next = !isCourseEnabled(code);
       setCourseEntry(code, { auto: next });
       saveState();
-      logActivity(`auto matkul ${code} ${next ? 'diaktifkan' : 'dimatikan'} via tombol Telegram`);
+      logActivity(`AUTO | matkul ${code} ${next ? 'AKTIF' : 'NONAKTIF'} via tombol Telegram`);
       await answerCallback(query.id, next ? `✅ Auto matkul ${code} AKTIF` : `⛔ Auto matkul ${code} NONAKTIF`);
       await editMessage(chatId, messageId, await buildCourseDetail(code));
       return;
@@ -641,7 +641,7 @@ async function handleCallback(query) {
           message = `❌ ${error.message}`;
         }
       }
-      logActivity(message);
+      logActivity(`PRESET | ${scope === 'global' ? 'global' : `matkul ${code}`} | ${rawValue} | ${message.replace(/^[^A-Za-z0-9]+/, '')}`);
       await answerCallback(query.id, message);
       const view = scope === 'global'
         ? await buildPresetMenu('global')
@@ -674,7 +674,7 @@ async function handleCallback(query) {
 
     await answerCallback(query.id, 'Perintah tidak dikenal');
   } catch (error) {
-    logActivity(`callback ${data} error: ${error.stack || error.message}`);
+    logActivity(`ERROR | callback ${data} | ${error.stack || error.message}`);
     await answerCallback(query.id, `❌ Error: ${error.message}`);
     try {
       await editMessage(chatId, messageId, {
@@ -705,13 +705,13 @@ async function setCommandMenu() {
       ],
     });
   } catch (error) {
-    console.error(`[telegram] Gagal setMyCommands: ${error.message}`);
+    logActivity(`TELEGRAM | setMyCommands GAGAL | ${error.message}`);
   }
 }
 
 export async function startBot() {
   await setCommandMenu();
-  console.log('[telegram] bot polling dimulai');
+  logActivity('TELEGRAM | bot polling dimulai');
   for (;;) {
     try {
       const updates = await api('getUpdates', {
@@ -728,12 +728,12 @@ export async function startBot() {
             await handleMessage(update.message);
           }
         } catch (error) {
-          logActivity(`update error: ${error.stack || error.message}`);
+          logActivity(`ERROR | update | ${error.stack || error.message}`);
         }
       }
     } catch (error) {
       const cause = error.cause?.code || error.cause?.message || '';
-      console.error(`[telegram] polling error: ${error.message}${cause ? ` (${cause})` : ''}`);
+      logActivity(`TELEGRAM ERROR | polling | ${error.message}${cause ? ` (${cause})` : ''}`);
       await sleep(2000);
     }
   }

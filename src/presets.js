@@ -96,8 +96,10 @@ export function buildAnswers(questionnaire, preset) {
     if (!code || !options.length) continue;
 
     let chosen;
-    if (effective.mode === 'map' && Object.hasOwn(effective.values, code)) {
-      chosen = String(effective.values[code]);
+    if (effective.mode === 'map') {
+      chosen = Object.hasOwn(effective.values, code)
+        ? String(effective.values[code])
+        : String(effective.fallback ?? 5);
     } else if (effective.mode === 'fixed') {
       chosen = String(effective.value);
     } else {

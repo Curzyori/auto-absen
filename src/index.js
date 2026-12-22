@@ -5,10 +5,10 @@ import { runAutoCycle } from './service.js';
 import { sleep } from './util.js';
 
 process.on('unhandledRejection', (error) => {
-  console.error('[unhandledRejection]', error);
+  logActivity(`ERROR | unhandledRejection | ${error?.stack || error}`);
 });
 process.on('uncaughtException', (error) => {
-  console.error('[uncaughtException]', error);
+  logActivity(`ERROR | uncaughtException | ${error?.stack || error}`);
 });
 
 async function schedulerLoop() {
@@ -24,9 +24,9 @@ async function schedulerLoop() {
   }
 }
 
-console.log(`[auto-absen] start ${new Date().toISOString()} auto=${state.auto} interval=${config.pollIntervalSec}s`);
+logActivity(`BOT START | auto=${state.auto ? 'ON' : 'OFF'} | interval=${config.pollIntervalSec}s | jendela=${config.classWindowBeforeMin}/${config.classWindowAfterMin} menit | tz=${config.timezone}`);
 startBot().catch((error) => {
-  console.error('[telegram] fatal:', error);
+  logActivity(`ERROR | telegram fatal | ${error.stack || error.message}`);
   process.exit(1);
 });
 schedulerLoop();
